@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Run & Collect</title>
+  <style>
+    body { margin: 0; background: #87CEEB; overflow: hidden; }
+    canvas { display: block; margin: auto; background: #cceeff; }
+    #startScreen, #endScreen {
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.7);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      color: white;
+      font-family: Arial, sans-serif;
+      font-size: 24px;
+    }
+    #endScreen { display: none; }
+    #logo { width: 200px; margin-bottom: 20px; }
+    #startButton {
+      cursor: pointer;
+      width: 200px;
+      margin-top: 20px;
+    }
+    #restartButton {
+      margin-top: 20px;
+      padding: 10px 20px;
+      font-size: 20px;
+      cursor: pointer;
+      border: none;
+      border-radius: 10px;
+      background: gold;
+      color: black;
+    }
+  </style>
+</head>
+<body>
+  <!-- شاشة البداية -->
+  <div id="startScreen">
+    <img id="logo" src="logo.png" alt="Game Logo">
+    <img id="startButton" src="start.png" alt="Start Button">
+  </div>
+
+  <!-- شاشة النهاية -->
+  <div id="endScreen">
+    <div id="endMessage"></div>
+    <button id="restartButton">Restart</button>
+  </div>
+
+  <!-- الكانفاس -->
+  <canvas id="gameCanvas" width="400" height="600"></canvas>
+
+  <!-- الأصوات -->
+  <audio id="coinSound" src="coin.mp3"></audio>
+  <audio id="bombSound" src="explosion.mp3"></audio>
+  <audio id="winSound" src="win.mp3"></audio>
+  <audio id="loseSound" src="lose.mp3"></audio>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let gameRunning = false;
+
+    // دالة لتحميل الصور مع check
+    function loadImage(src) {
+      const img = new Image();
+      img.src = src;
+      img.onerror = () => console.error(`❌ Error: الصورة ${src} مش موجودة`);
+      img.onload = () => console.log(`✅ Loaded: ${src}`);
+      return img;
+    }
+
+    // تحميل الصور
+    let girlImg = loadImage("girl.png");
+    let coinImg = loadImage("coin.png");
+    let bombImg = loadImage("bomb.png");
+    let logoImg = loadImage("logo.png");
+    let startImg = loadImage("start.png");
+
+    let girl = { x: 180, y: 500, width: 50, height: 50 };
+    let coins = [];
+    let bombs = [];
+    let score = 0;
+    let speed = 3;
+    let level = 1;
+    let targetCoins = 20;
+
+    // الأصوات
+    const coinSound = document.getElementById("coinSound");
+    const bombSound = document.getElementById("bombSound");
+    const winSound = document.getElementById("winSound");
+    const loseSound = document.getElementById("loseSound");
+
+    function spawnCoin() {
+      if (!gameRunning) return;
+      let x = Math.random() * (canvas.width - 30);
+      coins.push({ x: x, y: -30, width: 35, height: 35 });
+    }
+
+    function spawnBomb() {
+      if (!gameRunning) return;
+      let x = Math.random() * (canvas.width - 30);
+      bombs.push({ x: x, y: -30, width: 40, height: 40 });
+    }
+
+    // حركة باللمس
+    canvas.addEventListener("touchmove", (e) => {
+      if (!gameRunning) return;
+      let touch = e.touches[0];
+      let rect = canvas.getBoundingClientRect();
+      let touchX = touch.clientX - rect.left;
+      girl.x = touchX - girl.width / 2;
+
+      if (girl.x < 0) girl.x = 0;
+      if (girl.x + girl.width > canvas.width) girl.x = canvas.width - girl.width;
+    });
+
+    function showEndScreen(win) {
+      gameRunning = false;
+      document.getElementById("endScreen").style.display = "flex";
+      document.getElementById("endMessage").textContent = win ? "🎉 You Win!" : "💥 Game Over!";
+      if (win) winSound.play().catch(()=>{}); 
+      else loseSound.play().catch(()=>{});
+    }
+
+    function resetGame(win = false) {
+      coins = [];
+      bombs = [];
+      score = 0;
+      girl.x = 180;
+      girl.y = 500;
+
+      if (win) {
+        level++;
+        if (level % 7 === 0) {
+          speed = 7; 
+        }
+        targetCoins += 10;
+      } else {
+        level = 1;
+        targetCoins = 20;
+        speed = 3;
+      }
+    }
+
+    function update() {
+      if (!gameRunning) {
+        requestAnimationFrame(update);
+        return;
+      }
+
+      if (level % 7 !== 0) {
+        speed = 3 + Math.floor(score / 10);
+      }
+
+      coins.forEach(c => c.y += speed);
+      bombs.forEach(b => b.y += speed + 1);
+
+      // جمع العملات
+      coins.forEach((c, i) => {
+        if (
+          girl.x < c.x + c.width &&
+          girl.x + girl.width > c.x &&
+          girl.y < c.y + c.height &&
+          girl.y + girl.height > c.y
+        ) {
+          coins.splice(i, 1);
+          score++;
+          coinSound.play().catch(()=>{});
+          if (score >= targetCoins) {
+            showEndScreen(true);
+            resetGame(true);
+          }
+        }
+      });
+
+      // القنابل
+      bombs.forEach((b) => {
+        if (
+          girl.x < b.x + b.width &&
+          girl.x + girl.width > b.x &&
+          girl.y < b.y + b.height &&
+          girl.y + girl.height > b.y
+        ) {
+          bombSound.play().catch(()=>{});
+          showEndScreen(false);
+          resetGame(false);
+        }
+      });
+
+      // رسم
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.drawImage(girlImg, girl.x, girl.y, girl.width, girl.height);
+      coins.forEach(c => ctx.drawImage(coinImg, c.x, c.y, c.width, c.height));
+      bombs.forEach(b => ctx.drawImage(bombImg, b.x, b.y, b.width, b.height));
+
+      ctx.fillStyle = "black";
+      ctx.font = "20px Arial";
+      ctx.fillText("Coins: " + score + "/" + targetCoins, 10, 20);
+      ctx.fillText("Level: " + level, 300, 20);
+
+      requestAnimationFrame(update);
+    }
+
+    // زر البداية (صورة)
+    document.getElementById("startButton").addEventListener("click", () => {
+      gameRunning = true;
+      document.getElementById("startScreen").style.display = "none";
+      document.getElementById("endScreen").style.display = "none";
+
+      // تفعيل كل الأصوات
+      coinSound.play().catch(()=>{});
+      bombSound.play().catch(()=>{});
+      winSound.play().catch(()=>{});
+      loseSound.play().catch(()=>{});
+
+      setInterval(spawnCoin, 1500);
+      setInterval(spawnBomb, 3000);
+    });
+
+    // زر إعادة
+    document.getElementById("restartButton").addEventListener("click", () => {
+      document.getElementById("endScreen").style.display = "none";
+      document.getElementById("startScreen").style.display = "flex";
+    });
+
+    update();
+  </script>
+</body>
+</html>id=""
